@@ -407,7 +407,8 @@ _settings_menu() {
             lines+=( "${SETTING_LABEL[$k]}: $val" )
             ui_keys+=( "$k" )
         done
-        local version_item="ℹ️  Version: $(_version_string)  (select to check for updates)"
+        local version_item
+        version_item="ℹ️  Version: $(_version_string)  (select to check for updates)"
         items="$version_item"$'\n'$(printf '%s\n' "${lines[@]}")$'\n'"↩️  Back"
         local choice
         choice=$(run_menu "Settings" "$items" "Select a setting to change. Menu/clipboard program changes apply next time you start.")
