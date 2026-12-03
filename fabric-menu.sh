@@ -165,8 +165,9 @@ if [[ ! -f "$FAVORITES_FILE" ]]; then
 # handling and the options menu:  name | @chain pattern1 pattern2
 #
 # Examples:
-# YouTube + Wisdom | fabric -y "{{INPUT}}" | fabric -p youtube_summary | fabric -p extract_wisdom
-# Summarize Dutch  | echo "{{INPUT}}" | fabric -p summarize -g nl-x-dutch
+# Use {{FABRIC}} for the fabric program: the menu fills in fabric or fabric-ai for you.
+# YouTube + Wisdom | {{FABRIC}} -y "{{INPUT}}" | {{FABRIC}} -p youtube_summary | {{FABRIC}} -p extract_wisdom
+# Summarize Dutch  | echo "{{INPUT}}" | {{FABRIC}} -p summarize -g nl-x-dutch
 Summarize | @chain summarize
 Extract wisdom | @chain extract_wisdom
 EOF
@@ -285,6 +286,14 @@ if [[ "$FABRIC_CMD" == "auto" || -z "$FABRIC_CMD" ]]; then
     fi
 else
     FABRIC_CMD_RESOLVED="$FABRIC_CMD"
+    if ! command -v "$FABRIC_CMD_RESOLVED" &>/dev/null; then
+        echo "Error: FABRIC_CMD is set to '$FABRIC_CMD' but that program was not found." >&2
+        echo "Note: shell aliases (e.g. from fish) are invisible to scripts. Use the real program name, or set FABRIC_CMD=auto." >&2
+        if [[ "$NOTIFICATIONS" == "true" ]] && command -v notify-send &>/dev/null; then
+            notify-send "Fabric Menu" "Error: '$FABRIC_CMD' not found." -i dialog-error
+        fi
+        exit 1
+    fi
 fi
 
 # -- Menu tool --
@@ -1056,7 +1065,7 @@ _build_command_string() {
             fi
         elif [[ "$item" == FAV:* ]]; then
             local fav_data="${item#FAV:}"
-            local fav_tpl="${fav_data#*|}"
+            local fav_tpl="${fav_data#*|}"; fav_tpl="${fav_tpl//\{\{FABRIC\}\}/$FABRIC_CMD_RESOLVED}"
             local fav_extra="${lang_arg}${stage_extra}"
             
             if (( i == 0 )); then
@@ -1274,21 +1283,21 @@ _options_submenu() {
                         if (( i == 0 )); then
                             if   [[ "$IS_YOUTUBE" == true ]]; then
                                 if [[ -z "$tl" ]]; then
-                                    pipe_tpl="$FABRIC_CMD_RESOLVED -y \"{{INPUT}}\" -p \"$pat\"${to}"
+                                    pipe_tpl="{{FABRIC}} -y \"{{INPUT}}\" -p \"$pat\"${to}"
                                 else
-                                    pipe_tpl="$FABRIC_CMD_RESOLVED -y \"{{INPUT}}\" | $FABRIC_CMD_RESOLVED${tl} -p \"$pat\"${to}"
+                                    pipe_tpl="{{FABRIC}} -y \"{{INPUT}}\" | {{FABRIC}}${tl} -p \"$pat\"${to}"
                                 fi
                             elif [[ "$IS_URL"     == true ]]; then
                                 if [[ "$URL_FETCH" == "jina" ]]; then
-                                    pipe_tpl="$FABRIC_CMD_RESOLVED -u \"{{INPUT}}\" -p \"$pat\"${tl}${to}"
+                                    pipe_tpl="{{FABRIC}} -u \"{{INPUT}}\" -p \"$pat\"${tl}${to}"
                                 else
-                                    pipe_tpl="FM_PAGE=\$(\"$SCRIPT_PATH\" --fetch-text \"{{INPUT}}\") && printf '%s' \"\$FM_PAGE\" | $FABRIC_CMD_RESOLVED${tl} -p \"$pat\"${to}"
+                                    pipe_tpl="FM_PAGE=\$(\"$SCRIPT_PATH\" --fetch-text \"{{INPUT}}\") && printf '%s' \"\$FM_PAGE\" | {{FABRIC}}${tl} -p \"$pat\"${to}"
                                 fi
                             else
-                                pipe_tpl="printf '%s' \"{{INPUT}}\" | $FABRIC_CMD_RESOLVED${tl} -p \"$pat\"${to}"
+                                pipe_tpl="printf '%s' \"{{INPUT}}\" | {{FABRIC}}${tl} -p \"$pat\"${to}"
                             fi
                         else
-                            pipe_tpl+=" | $FABRIC_CMD_RESOLVED${tl} -p \"$pat\"${to}"
+                            pipe_tpl+=" | {{FABRIC}}${tl} -p \"$pat\"${to}"
                         fi
                     elif [[ "$item" == FAV:* ]]; then
                         local fav_data="${item#FAV:}"
