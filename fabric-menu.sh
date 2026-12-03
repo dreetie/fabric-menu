@@ -16,6 +16,7 @@ export PATH="$HOME/go/bin:$HOME/.local/bin:/usr/local/go/bin:/usr/bin:/bin:$PATH
 # 1. PATHS & BOOTSTRAPPING
 # ==============================================================================
 readonly APP_NAME="Fabric Menu"
+readonly VERSION="1.0.0"   # bump this by hand when you release a notable change
 readonly CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/fabric-menu"
 readonly CONFIG_FILE="$CONFIG_DIR/config.conf"
 readonly BOOKMARKS_FILE="$CONFIG_DIR/bookmarks.txt"   # legacy; merged into favorites.txt
@@ -359,6 +360,42 @@ run_menu() {
     fi
 }
 
+# Version info. Shows the VERSION above plus, when the script lives in a git
+# checkout, the short commit id and date (this changes on every 'git pull', so it
+# proves which copy you are really running). Never fails when git is missing.
+_version_string() {
+    local dir="${SCRIPT_PATH%/*}" info=""
+    if command -v git >/dev/null 2>&1 && git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
+        info=$(git -C "$dir" log -1 --format='%h, %cs' 2>/dev/null) || info=""
+    fi
+    if [[ -n "$info" ]]; then printf '%s (%s)' "$VERSION" "$info"; else printf '%s' "$VERSION"; fi
+}
+
+# Ask GitHub whether a newer version exists. Only runs when you pick the version
+# row in Settings (never at startup), gives up after 8 seconds, and works offline
+# by simply saying it could not check. It only reads: it never changes any file.
+_check_for_update() {
+    local dir="${SCRIPT_PATH%/*}"
+    if ! command -v git >/dev/null 2>&1 || ! git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
+        send_notification "$APP_NAME" "Version $(_version_string). Not a git checkout, so cannot check for updates." "dialog-information" 6000
+        return 0
+    fi
+    local branch behind
+    branch=$(git -C "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null)
+    if ! timeout 8 git -C "$dir" fetch --quiet origin "$branch" >/dev/null 2>&1; then
+        send_notification "$APP_NAME" "Version $(_version_string). Could not check for updates (offline?)." "dialog-warning" 6000
+        return 0
+    fi
+    behind=$(git -C "$dir" rev-list --count "HEAD..origin/$branch" 2>/dev/null || echo "")
+    if [[ -z "$behind" ]]; then
+        send_notification "$APP_NAME" "Version $(_version_string). Could not compare with the online version." "dialog-warning" 6000
+    elif (( behind > 0 )); then
+        send_notification "$APP_NAME" "Version $(_version_string). Update available ($behind newer change(s)). Run 'git pull' in $dir." "software-update-available" 10000
+    else
+        send_notification "$APP_NAME" "Version $(_version_string). You have the latest version." "dialog-information" 6000
+    fi
+}
+
 # Settings menu: every setting from the table, edited in place.
 _settings_menu() {
     local -a ui_keys
@@ -370,10 +407,12 @@ _settings_menu() {
             lines+=( "${SETTING_LABEL[$k]}: $val" )
             ui_keys+=( "$k" )
         done
-        items=$(printf '%s\n' "${lines[@]}")$'\n'"↩️  Back"
+        local version_item="ℹ️  Version: $(_version_string)  (select to check for updates)"
+        items="$version_item"$'\n'$(printf '%s\n' "${lines[@]}")$'\n'"↩️  Back"
         local choice
         choice=$(run_menu "Settings" "$items" "Select a setting to change. Menu/clipboard program changes apply next time you start.")
         [[ -z "$choice" || "$choice" == "↩️  Back" ]] && return 0
+        if [[ "$choice" == "$version_item" ]]; then _check_for_update; continue; fi
 
         k=""
         for i in "${!lines[@]}"; do [[ "${lines[$i]}" == "$choice" ]] && k="${ui_keys[$i]}"; done
